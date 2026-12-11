@@ -53,6 +53,9 @@ Route::get('/etiquetas', [EtiquetaController::class, 'form']);
 Route::post('/etiquetas', [EtiquetaController::class, 'show']);
 
 /* Relatório */
+Route::get('/relatorios/itens-por-periodo', [RelatorioController::class, 'formItensPorPeriodo'])
+    ->name('relatorios.itens-por-periodo');
+Route::post('/relatorios/itens-por-periodo', [RelatorioController::class, 'itensPorPeriodo']);
 Route::get('/relatorios', [RelatorioController::class, 'form']);
 Route::post('/relatorios', [RelatorioController::class, 'show']);
 

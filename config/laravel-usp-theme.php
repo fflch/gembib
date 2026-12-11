@@ -37,6 +37,11 @@ $stl = [
 
 $relatorios = [
     [
+        'text' => 'Itens inseridos por período',
+        'url'  => '/relatorios/itens-por-periodo',
+        'can'  => 'ambos',
+    ],
+    [
         'text' => 'Relatório SAI',
         'url'  => '/relatorios',
         'can'  => 'sai',
