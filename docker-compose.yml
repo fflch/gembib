@@ -1,6 +1,7 @@
 services:
   gembib:
     build: .
+    image: gembib:latest
     container_name: gembib
     ports:
       - "8000:80"
@@ -10,8 +11,9 @@ services:
       - gembib-network
     volumes:
       - ./:/var/www/html
-      - storage_data:/var/www/html/storage
-      - cache_data:/var/www/html/bootstrap/cache
+    environment:
+      HOME: /tmp
+    user: "${UID:-1000}:${GID:-1000}"
 
   mariadb:
     image: mariadb:11
@@ -27,10 +29,56 @@ services:
     networks:
       - gembib-network
 
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: gembib_phpmyadmin
+    restart: always
+    depends_on:
+      - mariadb
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: mariadb
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: gembib
+    networks:
+      - gembib-network
+
+  selenium:
+    image: selenium/standalone-chrome
+    container_name: gembib_selenium
+    ports:
+      - "7900:7900"
+    networks:
+      - gembib-network
+    shm_size: 2gb
+
+  # No /etc/hosts do seu computador colocar a linha `127.0.0.1 auth.local`
+  # particularidades do protocolo oAuth1 usado na USP
+  senhaunica-faker:
+    image: uspdev/senhaunica-faker
+    container_name: gembib_senhaunica-faker
+    ports:
+      - "3141:3141"
+    environment:
+      - APP_URL=http://auth.local:3141
+    networks:
+      gembib-network:
+        aliases:
+          - auth.local
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: gembib_mailpit
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Interface Web
+    networks:
+      - gembib-network
+
 networks:
   gembib-network:
 
 volumes:
   mariadb_data:
-  storage_data:
-  cache_data:
