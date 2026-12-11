@@ -25,11 +25,6 @@ $sai = [
         'url'  => '/item/create',
         'can'  => 'sai',
     ],
-    [
-        'text' => 'Relatório SAI',
-        'url'  => '/relatorios',
-        'can'  => 'sai',
-    ],
 ];
 
 $stl = [
@@ -37,6 +32,14 @@ $stl = [
         'text' => 'Pesquisa',
         'url'  => '/stl',
         'can'  => 'stl',
+    ],
+];
+
+$relatorios = [
+    [
+        'text' => 'Relatório SAI',
+        'url'  => '/relatorios',
+        'can'  => 'sai',
     ],
     [
         'text' => 'Relatório STL',
@@ -84,6 +87,12 @@ return [
             'text' => 'Processamento Técnico',
             'submenu'  => $stl,
             'can'  => 'stl'
+        ],
+
+        [
+            'text' => 'Relatórios',
+            'submenu'  => $relatorios,
+            'can'  => 'ambos'
         ],
 
         [
