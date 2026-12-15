@@ -7,6 +7,8 @@ use App\Models\Item;
 use Carbon\Carbon;
 use PDF;
 use DB;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use App\Services\StatusPeriodoReportService;
 
 class RelatorioController extends Controller
@@ -161,25 +163,133 @@ class RelatorioController extends Controller
 
     public function show(Request $request){
       $this->authorize('ambos');
-      $data_relatorio = Carbon::now()->format('d-m-Y');
-      
-      //na relatorio.pdf existem as variáveis titulo e titulo_relatorio. A titulo é utilizada para a pesquisa e a titulo_relatorio dará nome ao relatório criado
-      $request->validate([
-          'cod_impressao'  => 'required',
-          'titulo_relatorio'  => 'required'
+      $validated = $request->validate([
+          'titulo_relatorio' => ['required', 'string', 'max:255'],
+          'cod_impressao' => ['required', 'string', 'max:255'],
+          'orientacao' => ['nullable', 'in:portrait,landscape'],
+          'titulo' => ['nullable', 'string', 'max:255'],
+          'autor' => ['nullable', 'string', 'max:255'],
+          'tombo' => ['nullable', 'string', 'max:255'],
+          'observacao' => ['nullable', 'string', 'max:255'],
+          'verba' => ['nullable', 'string', 'max:255'],
+          'processo' => ['nullable', 'string', 'max:255'],
+          'data_sugestao_inicio' => ['nullable', 'string'],
+          'data_sugestao_fim' => ['nullable', 'string'],
+          'data_tombamento_inicio' => ['nullable', 'string'],
+          'data_tombamento_fim' => ['nullable', 'string'],
+          'data_processamento_inicio' => ['nullable', 'string'],
+          'data_processamento_fim' => ['nullable', 'string'],
+      ], [
+          'titulo_relatorio.required' => 'Informe o título do relatório.',
+          'cod_impressao.required' => 'Informe o código de impressão.',
       ]);
-      $titulo_relatorio = $request->titulo_relatorio;
-      $itens = Item::where('cod_impressao', $request->cod_impressao)->get();
-      
-      $soma = DB::table('itens')->select('preco')->where('cod_impressao', $request->cod_impressao)->get();
-      $total = $soma->sum('preco');
 
-      $pdf = PDF::loadView('pdfs.relatorio', compact('itens','titulo_relatorio','total', 'data_relatorio'));
+      $dateFields = [
+          'data_sugestao' => ['data_sugestao_inicio', 'data_sugestao_fim'],
+          'data_tombamento' => ['data_tombamento_inicio', 'data_tombamento_fim'],
+          'data_processamento' => ['data_processamento_inicio', 'data_processamento_fim'],
+      ];
+      $parsedDates = [];
+      foreach ($dateFields as $column => [$startKey, $endKey]) {
+          foreach ([$startKey, $endKey] as $key) {
+              $value = trim((string) ($validated[$key] ?? ''));
+              if ($value === '') {
+                  $parsedDates[$key] = null;
+                  continue;
+              }
+              $date = $this->parseBrazilianDate($value);
+              if (!$date) {
+                  return back()->withInput()->withErrors([$key => 'A data deve estar no formato DD/MM/AAAA.']);
+              }
+              $parsedDates[$key] = $date->format('Y-m-d');
+          }
+          $start = $parsedDates[$startKey];
+          $end = $parsedDates[$endKey];
+          if ($start && $end && $start > $end) {
+              return back()->withInput()->withErrors([$startKey => 'A data inicial não pode ser maior que a data final.']);
+          }
+      }
+
+      $query = Item::query()->where('cod_impressao', $validated['cod_impressao']);
+      $this->applyAcquisitionProfileScope($query);
+
+      foreach (['titulo', 'autor', 'tombo', 'observacao', 'verba', 'processo'] as $field) {
+          $value = trim((string) ($validated[$field] ?? ''));
+          if ($value !== '') {
+              $query->where($field, 'LIKE', '%' . $value . '%');
+          }
+      }
+
+      foreach ($dateFields as $column => [$startKey, $endKey]) {
+          $start = $parsedDates[$startKey];
+          $end = $parsedDates[$endKey];
+          if ($start) {
+              $query->whereDate($column, '>=', $start);
+          }
+          if ($end) {
+              $query->whereDate($column, '<=', $end);
+          }
+      }
+
+      $itens = $query->orderBy('id')->get();
+      if ($itens->isEmpty()) {
+          return back()->withInput()->with('alert-danger', 'Nenhum item encontrado para os filtros informados.');
+      }
+
+      $total = $itens->sum(function (Item $item) {
+          $raw = $item->getRawOriginal('preco');
+          return is_numeric($raw) ? (float) $raw : 0.0;
+      });
+      $formattedTotal = number_format($total, 2, ',', '.');
+      $data_relatorio = Carbon::now()->format('d-m-Y');
+      $titulo_relatorio = $validated['titulo_relatorio'];
+      $orientacao = $validated['orientacao'] ?? 'portrait';
+
+      $pdf = PDF::loadView('pdfs.relatorio', compact('itens', 'titulo_relatorio', 'total', 'formattedTotal', 'data_relatorio', 'orientacao'))
+          ->setPaper('a4', $orientacao);
       $pdf->output();
       $dom_pdf = $pdf->getDomPDF();
 
       $canvas = $dom_pdf ->get_canvas();
-      $canvas->page_text(0, 0, "Página {PAGE_NUM} de {PAGE_COUNT} - Data: $data_relatorio", null, 10, array(0, 0, 0));
+      $canvas->page_text(
+          $canvas->get_width() - 150,
+          $canvas->get_height() - 20,
+          "Página {PAGE_NUM} de {PAGE_COUNT} - Data: $data_relatorio",
+          null,
+          8,
+          array(0, 0, 0)
+      );
       return $pdf->download('relatorio.pdf');
+    }
+
+    private function parseBrazilianDate(string $value): ?Carbon
+    {
+        if (!preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $value)) {
+            return null;
+        }
+        $date = Carbon::createFromFormat('!d/m/Y', $value);
+        return $date && $date->format('d/m/Y') === $value ? $date : null;
+    }
+
+    private function applyAcquisitionProfileScope($query): void
+    {
+        $user = Auth::user();
+        if (!$user || Gate::allows('admin')) {
+            return;
+        }
+
+        $isSai = Gate::allows('sai');
+        $isStl = Gate::allows('stl');
+        if ($isStl && !$isSai) {
+            $query->where(function ($scope) {
+                $scope->whereIn('status', ['Em Processamento Técnico', 'Processado'])
+                    ->orWhereNull('status');
+            });
+        } elseif ($isSai && !$isStl) {
+            $query->where(function ($scope) {
+                $scope->whereIn('status', ['Sugestão', 'Em Cotação', 'Negado', 'Em Licitação', 'Em Tombamento', 'Tombado'])
+                    ->orWhereNull('status');
+            });
+        }
     }
 }

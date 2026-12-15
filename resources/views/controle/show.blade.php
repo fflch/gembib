@@ -5,9 +5,15 @@
           <input name="busca_inicio" data-mask="00/00/0000" class="datepicker" value="{{ Request()->busca_inicio }}" autocomplete="off"> <b>-</b>
           <input name="busca_fim" data-mask="00/00/0000" class="datepicker" value="{{ Request()->busca_fim }}" autocomplete="off">
           <button type="submit" class="btn btn-success btn-sm">Buscar</button>
-          <a href="/controle/pdf?busca_inicio={{Request()->busca_inicio}}
-            &busca_fim={{Request()->busca_fim}}" style="float: right;">
-          <i class="fas fa-file-pdf"></i> Exportar busca em PDF</a> 
+          <span style="float: right;">
+            <a href="{{ url('/controle/pdf') . '?' . http_build_query(array_merge(request()->only('busca_inicio', 'busca_fim'), ['orientacao' => 'landscape'])) }}">
+              <i class="fas fa-file-pdf"></i> PDF paisagem
+            </a>
+            |
+            <a href="{{ url('/controle/pdf') . '?' . http_build_query(array_merge(request()->only('busca_inicio', 'busca_fim'), ['orientacao' => 'portrait'])) }}">
+              <i class="fas fa-file-pdf"></i> PDF retrato
+            </a>
+          </span>
       </div>
   </div>
 </form>

@@ -15,7 +15,8 @@
               <form method="POST" action="/relatorios">
                 @csrf
               <label for="titulo_relatorio">Título do relatório:</label>
-              <input type="text" id="titulo_relatorio" class="form-control" value="{{old('titulo_relatorio')}}" name="titulo_relatorio"/>
+              <input type="text" id="titulo_relatorio" class="form-control" value="{{ old('titulo_relatorio') }}" name="titulo_relatorio"/>
+              @error('titulo_relatorio')<div class="text-danger">{{ $message }}</div>@enderror
             </div>
           </div>
           <hr />
@@ -32,7 +33,8 @@
           </div>
           <div class="row" style="margin-top:12px;">
             <div class="col-3">
-              <input class="form-control" type="text" name="cod_impressao" value="{{ request()->cod_impressao }}" placeholder="Busca por Código de Impressão">
+              <input class="form-control" type="text" name="cod_impressao" value="{{ old('cod_impressao', request()->cod_impressao) }}" placeholder="Busca por Código de Impressão">
+              @error('cod_impressao')<div class="text-danger">{{ $message }}</div>@enderror
             </div>
             <div class="col-3">
               <input class="form-control" type="text" name="observacao" value="{{ request()->observacao }}" placeholder="Busca por Observação">
@@ -81,6 +83,13 @@
             </div>
           </div>
           <hr />
+          <div class="form-group">
+            <label for="orientacao">Orientação do relatório:</label>
+            <select id="orientacao" name="orientacao" class="form-control">
+              <option value="portrait" @selected(old('orientacao', 'portrait') === 'portrait')>Retrato (sem volume e parte)</option>
+              <option value="landscape" @selected(old('orientacao', 'portrait') === 'landscape')>Paisagem (com volume e parte)</option>
+            </select>
+          </div>
           <button type="submit" class="btn btn-success">Enviar</button>
         </form>
         </div>

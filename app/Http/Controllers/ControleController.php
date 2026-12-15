@@ -79,12 +79,31 @@ class ControleController extends Controller
     public function geraPDF(){
         $this->authorize('ambos');
 
+        $orientacao = request()->validate([
+            'orientacao' => ['nullable', 'in:portrait,landscape'],
+        ])['orientacao'] ?? 'landscape';
         $query = $this->search(); 
 
         $registros = $query->get();
 
-        $pdf = PDF::loadView('pdfs.controle', compact('registros'));
-        return $pdf->download('relatorioSTL.pdf');
+        $pdf = PDF::loadView('pdfs.controle', compact('registros', 'orientacao'))
+            ->setPaper('a4', $orientacao);
+        $pdf->output();
+        $canvas = $pdf->getDomPDF()->get_canvas();
+        $canvas->page_text(
+            $canvas->get_width() - 85,
+            $canvas->get_height() - 20,
+            "Página {PAGE_NUM} de {PAGE_COUNT}",
+            null,
+            8,
+            array(0, 0, 0)
+        );
+
+        $nomeArquivo = $orientacao === 'portrait'
+            ? 'relatorioControleSTL-retrato.pdf'
+            : 'relatorioControleSTL.pdf';
+
+        return $pdf->download($nomeArquivo);
     }
 
 }

@@ -34,6 +34,8 @@ class Item extends Model
         'processo' => 'Processo',
         'cod_impressao' => 'Código de Impressão',
         'observacao' => 'Observação',
+        'data_tombamento' => 'Tombado em',
+        'updated_at' => 'Tombo atualizado em',
     ];
 
     const campos_sugestao = [
