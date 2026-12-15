@@ -7,9 +7,116 @@ use App\Models\Item;
 use Carbon\Carbon;
 use PDF;
 use DB;
+use App\Services\StatusPeriodoReportService;
 
 class RelatorioController extends Controller
 {
+    public function statusPeriodo(Request $request, StatusPeriodoReportService $report)
+    {
+        $this->authorize('ambos');
+
+        $filters = $this->validatedStatusPeriodoFilters($request);
+        $result = $report->statusPeriodo($filters);
+
+        return view('relatorios.status_periodo', [
+            'filters' => $filters,
+            'rows' => $result['rows'],
+            'totals' => $result['totals'],
+            'subtitulo' => $this->statusPeriodoSubtitle($filters),
+            'departamentos' => Item::departamento,
+            'materiais' => Item::tipo_material,
+            'aquisicoes' => Item::tipo_aquisicao,
+            'verbas' => Item::verba,
+            'moedas' => Item::moeda,
+        ]);
+    }
+
+    public function statusPeriodoPdf(Request $request, StatusPeriodoReportService $report)
+    {
+        $this->authorize('ambos');
+
+        $filters = $this->validatedStatusPeriodoFilters($request);
+        $result = $report->statusPeriodo($filters);
+
+        $pdf = PDF::loadView('pdfs.status_periodo', [
+            'filters' => $filters,
+            'rows' => $result['rows'],
+            'totals' => $result['totals'],
+            'subtitulo' => $this->statusPeriodoSubtitle($filters),
+            'dataGeracao' => now()->format('d/m/Y H:i'),
+            'logo' => public_path('images/logo.png'),
+        ]);
+
+        return $pdf->setPaper('a4', 'portrait')
+            ->download('relatorio-status_periodo.pdf');
+    }
+
+    private function validatedStatusPeriodoFilters(Request $request): array
+    {
+        $filters = [
+            'data_campo' => $request->input('data_campo', 'tombamento'),
+            'data_inicio' => $this->validDateOrNull($request->input('data_inicio')),
+            'data_fim' => $this->validDateOrNull($request->input('data_fim')),
+            'departamento' => trim((string) $request->input('departamento', '')),
+            'material' => trim((string) $request->input('material', '')),
+            'aquisicao' => trim((string) $request->input('aquisicao', '')),
+            'verba' => trim((string) $request->input('verba', '')),
+            'moeda' => trim((string) $request->input('moeda', '')),
+            'situacao' => trim((string) $request->input('situacao', '')),
+            'ativo' => trim((string) $request->input('ativo', $request->input('situacao', ''))),
+            'fornecedor' => trim((string) $request->input('fornecedor', '')),
+            'preco_min' => trim((string) $request->input('preco_min', '')),
+            'periodo' => $request->input('periodo', 'ano') === 'mes' ? 'mes' : 'ano',
+        ];
+
+        if (!in_array($filters['data_campo'], ['tombamento', 'processamento', 'processado'], true)) {
+            $filters['data_campo'] = 'tombamento';
+        }
+
+        if ($filters['data_inicio'] && $filters['data_fim'] && $filters['data_inicio'] > $filters['data_fim']) {
+            [$filters['data_inicio'], $filters['data_fim']] = [$filters['data_fim'], $filters['data_inicio']];
+        }
+
+        return $filters;
+    }
+
+    private function validDateOrNull($value): ?string
+    {
+        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return null;
+        }
+
+        [$year, $month, $day] = array_map('intval', explode('-', $value));
+        return checkdate($month, $day, $year) ? $value : null;
+    }
+
+    private function statusPeriodoSubtitle(array $filters): string
+    {
+        $period = 'Todo o período';
+        if ($filters['data_inicio'] && $filters['data_fim']) {
+            $period = Carbon::createFromFormat('Y-m-d', $filters['data_inicio'])->format('d/m/Y')
+                . ' a ' . Carbon::createFromFormat('Y-m-d', $filters['data_fim'])->format('d/m/Y');
+        } elseif ($filters['data_inicio']) {
+            $period = 'A partir de ' . Carbon::createFromFormat('Y-m-d', $filters['data_inicio'])->format('d/m/Y');
+        } elseif ($filters['data_fim']) {
+            $period = 'Até ' . Carbon::createFromFormat('Y-m-d', $filters['data_fim'])->format('d/m/Y');
+        }
+
+        $bases = [
+            'tombamento' => 'Data de Tombamento',
+            'processamento' => 'Data de Processamento (Entrada)',
+            'processado' => 'Data Processado (Saída)',
+        ];
+        $situacao = 'Ativos e inativos';
+        if ($filters['ativo'] === '1') {
+            $situacao = 'Somente ativos';
+        } elseif ($filters['ativo'] === '0') {
+            $situacao = 'Somente inativos';
+        }
+
+        return $period . ' · Base: ' . $bases[$filters['data_campo']] . ' · ' . $situacao;
+    }
+
     public function formItensPorPeriodo()
     {
         $this->authorize('ambos');
@@ -76,4 +183,3 @@ class RelatorioController extends Controller
       return $pdf->download('relatorio.pdf');
     }
 }
-

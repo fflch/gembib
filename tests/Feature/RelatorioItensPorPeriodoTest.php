@@ -14,6 +14,9 @@ class RelatorioItensPorPeriodoTest extends TestCase
 
     public function test_it_counts_items_created_within_the_selected_period_inclusively(): void
     {
+        Gate::define('admin', fn ($user) => true);
+        Gate::define('sai', fn ($user) => true);
+        Gate::define('stl', fn ($user) => true);
         Gate::define('ambos', fn ($user) => true);
         $this->actingAs(User::factory()->create());
 

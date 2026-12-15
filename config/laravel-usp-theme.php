@@ -37,6 +37,11 @@ $stl = [
 
 $relatorios = [
     [
+        'text' => 'Tombados, Em Processamento e Processados',
+        'url'  => '/relatorios/status_periodo',
+        'can'  => 'ambos',
+    ],
+    [
         'text' => 'Itens inseridos por período',
         'url'  => '/relatorios/itens-por-periodo',
         'can'  => 'ambos',
